@@ -1,4 +1,5 @@
 import { auth } from "../auth.js";
+import { pythonServiceUrl } from "./pythonService.js";
 
 export async function learningRequest(path, request, method = "GET") {
   const session = await auth();
@@ -10,10 +11,8 @@ export async function learningRequest(path, request, method = "GET") {
   if (method !== "GET") {
     try { body = await request.json(); } catch { return Response.json({ error: "Invalid JSON." }, { status: 400 }); }
   }
-  const configuredUrl = process.env.PYTHON_SERVICE_URL || "http://127.0.0.1:8000/assistant";
-  const baseUrl = configuredUrl.replace(/\/assistant\/?$/, "");
   try {
-    const upstream = await fetch(`${baseUrl}${path}`, {
+    const upstream = await fetch(pythonServiceUrl(path), {
       method,
       headers: { "X-Learner-ID": learnerId, ...(body ? { "Content-Type": "application/json" } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}),
@@ -24,7 +23,7 @@ export async function learningRequest(path, request, method = "GET") {
     if (upstream.status === 404) return Response.json({ error: "The Python service is running an older version. Restart `npm run dev` to load the learning routes." }, { status: 503 });
     if (!upstream.ok) return Response.json({ error: data.detail || "The learning request could not be completed." }, { status: upstream.status });
     return Response.json(data);
-  } catch {
-    return Response.json({ error: "The learning service is unavailable. Start it with `npm run dev` and try again." }, { status: 503 });
+  } catch (error) {
+    return Response.json({ error: error.message || "The learning service is unavailable. Start it with `npm run dev` and try again." }, { status: 503 });
   }
 }

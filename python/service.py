@@ -449,47 +449,87 @@ async def score_resume(resume: UploadFile = File(...), jobDescription: str = For
     except Exception as exc:
         logger.info("PDF extraction failed (%s).", type(exc).__name__)
         raise HTTPException(status_code=400, detail="The PDF could not be read. Upload a valid, text-based PDF.") from exc
-    if len(resume_text) < 80:
-        raise HTTPException(status_code=422, detail="No readable text was found. This may be a scanned PDF; upload a text-based PDF.")
+    if len(resume_text) < 300:
+        raise HTTPException(status_code=422, detail="No readable resume text was found. This may be a scanned or non-resume PDF.")
+
+    word_count = len(re.findall(r"\b[\w+#.-]+\b", resume_text))
+    if word_count < 100 or word_count > 6000:
+        raise HTTPException(status_code=422, detail="This document does not have a typical resume length. Upload a resume or CV PDF.")
+
+    resume_lower = re.sub(r"\s+", " ", resume_text.lower())
+    has_email = bool(re.search(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", resume_text, re.I))
+    has_phone = bool(re.search(r"(?:\+?\d[\d\s().-]{7,}\d)", resume_text))
+    if not (has_email or has_phone):
+        raise HTTPException(status_code=422, detail="This PDF does not appear to contain resume contact details. Upload a candidate resume.")
+
+    section_patterns = {
+        "experience": r"\b(?:professional\s+experience|work\s+experience|employment\s+history|work\s+history|experience)\b",
+        "education": r"\b(?:education|academic\s+background|qualifications)\b",
+        "skills": r"\b(?:technical\s+skills|core\s+skills|skills|competencies|expertise)\b",
+        "projects": r"\b(?:selected\s+projects|projects|certifications|licenses)\b",
+    }
+    section_hits = [name for name, pattern in section_patterns.items() if re.search(pattern, resume_lower)]
+    resume_years = [int(year) for year in re.findall(r"\b(?:19|20)\d{2}\b", resume_text)]
+    if len(section_hits) < 2 or not resume_years:
+        raise HTTPException(status_code=422, detail="This PDF is missing resume structure. A candidate resume needs at least two sections (such as Experience, Education, or Skills) and a date or year.")
 
     stop_words = {
-        "about", "above", "across", "after", "along", "also", "and", "any", "are", "as", "at", "based", "be", "because", "before", "between", "both", "by", "can", "candidate", "company", "data", "day", "demonstrated", "develop", "do", "does", "during", "each", "either", "employee", "etc", "experience", "for", "from", "good", "have", "having", "help", "how", "if", "in", "include", "including", "into", "is", "it", "its", "job", "join", "knowledge", "make", "manage", "more", "most", "must", "new", "not", "of", "on", "or", "our", "people", "position", "provide", "role", "should", "skill", "skills", "team", "than", "that", "the", "their", "them", "then", "there", "these", "this", "through", "to", "use", "using", "various", "we", "well", "what", "which", "who", "will", "with", "work", "year", "you", "your", "ability", "advanced", "basic", "excellent", "preferred", "proven", "related", "required", "strong", "years"
+        "about", "above", "across", "after", "along", "also", "and", "any", "are", "as", "at", "based", "be", "because", "before", "between", "both", "by", "can", "candidate", "company", "data", "day", "demonstrated", "develop", "do", "does", "during", "each", "either", "employee", "etc", "experience", "for", "from", "good", "have", "having", "help", "how", "if", "in", "include", "including", "into", "is", "it", "its", "job", "join", "knowledge", "make", "manage", "more", "most", "must", "new", "not", "of", "on", "or", "our", "people", "position", "provide", "role", "should", "skill", "skills", "team", "than", "that", "the", "their", "them", "then", "there", "these", "this", "through", "to", "use", "using", "various", "we", "well", "what", "which", "who", "will", "with", "work", "year", "you", "your", "ability", "advanced", "basic", "excellent", "preferred", "proven", "related", "required", "strong", "years", "analyst", "designer", "manager", "senior", "junior", "lead", "associate", "specialist", "responsibilities", "responsible", "candidate"
     }
 
     def tokens(text):
         return re.findall(r"[a-z][a-z0-9+#.-]{1,}", text.lower())
 
     description_tokens = tokens(jobDescription)
-    terms = []
-    keywords = [word for word in description_tokens if word not in stop_words]
-    for word in keywords:
-        if word not in terms:
-            terms.append(word)
-    for left, right in zip(description_tokens, description_tokens[1:]):
-        phrase = f"{left} {right}"
-        if left not in stop_words and right not in stop_words and phrase not in terms:
-            terms.append(phrase)
+    skill_vocabulary = [
+        "machine learning", "deep learning", "data engineering", "data analysis", "data visualization", "statistical analysis", "A B testing", "product analytics", "people analytics", "financial modeling", "project management", "stakeholder management", "employee relations", "talent acquisition", "performance management", "learning management", "user research", "UX research", "product design", "design systems", "user experience", "user interface", "accessibility", "prototyping", "Figma", "SQL", "Python", "R programming", "JavaScript", "TypeScript", "Java", "C++", "C#", ".NET", "React", "Node.js", "Angular", "Vue", "HTML", "CSS", "REST API", "GraphQL", "AWS", "Amazon Web Services", "Azure", "Google Cloud Platform", "GCP", "Docker", "Kubernetes", "Terraform", "CI/CD", "Git", "Linux", "PostgreSQL", "MySQL", "MongoDB", "Snowflake", "dbt", "ETL", "Apache Spark", "Kafka", "Tableau", "Power BI", "Looker", "Excel", "Workday", "HRIS", "SAP SuccessFactors", "Oracle HCM", "payroll", "benefits administration", "compensation", "recruiting", "onboarding", "employee engagement", "change management", "Agile", "Scrum", "forecasting", "accounting", "budgeting", "salesforce", "CRM", "SEO", "content strategy", "copywriting", "customer support", "supply chain", "inventory management", "quality assurance", "test automation", "cybersecurity", "information security", "risk management", "privacy", "compliance", "communication", "coaching", "facilitation", "workforce planning"
+    ]
+    description_lower = re.sub(r"\s+", " ", jobDescription.lower())
+    skill_terms = [term.lower() for term in sorted(skill_vocabulary, key=len, reverse=True) if re.search(r"(?<![a-z0-9])" + re.escape(term.lower()) + r"(?![a-z0-9])", description_lower)]
+    terms = list(dict.fromkeys(skill_terms))
+    if not terms:
+        terms = list(dict.fromkeys(word for word in description_tokens if word not in stop_words))
+        for left, right in zip(description_tokens, description_tokens[1:]):
+            phrase = f"{left} {right}"
+            if left not in stop_words and right not in stop_words and phrase not in terms:
+                terms.append(phrase)
     terms = terms[:30]
-    resume_lower = re.sub(r"\s+", " ", resume_text.lower())
-    matched = [term for term in terms if re.search(r"(?<![a-z0-9])" + re.escape(term) + r"(?![a-z0-9])", resume_lower)]
+    aliases = {
+        "js": ["javascript"], "javascript": ["js"], "ts": ["typescript"], "typescript": ["ts"],
+        "node.js": ["node js", "nodejs"], "node js": ["node.js", "nodejs"], "react.js": ["react", "reactjs"],
+        "power bi": ["powerbi"], "powerbi": ["power bi"], "postgres": ["postgresql"], "postgresql": ["postgres"],
+        "amazon web services": ["aws"], "aws": ["amazon web services"], "google cloud platform": ["gcp"], "gcp": ["google cloud platform"],
+        "ms excel": ["excel", "microsoft excel"], "microsoft excel": ["excel", "ms excel"], "machine learning": ["ml"],
+        "ml": ["machine learning"], "artificial intelligence": ["ai"], "ai": ["artificial intelligence"],
+    }
+
+    def term_found(term, text):
+        variations = [term, *aliases.get(term, [])]
+        return any(re.search(r"(?<![a-z0-9])" + re.escape(value) + r"(?![a-z0-9])", text) for value in variations)
+
+    matched = [term for term in terms if term_found(term, resume_lower)]
     missing = [term for term in terms if term not in matched]
-    keyword_score = round(60 * len(matched) / max(len(terms), 1))
-    headings = ["experience", "employment", "education", "skills", "projects", "certifications", "summary"]
-    heading_hits = [heading for heading in headings if re.search(r"\b" + heading + r"\b", resume_lower)]
-    structure_score = round(15 * min(len(heading_hits), 3) / 3)
-    contact_score = (5 if re.search(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", resume_text, re.I) else 0) + (5 if re.search(r"(?:\+?\d[\d\s().-]{7,}\d)", resume_text) else 0)
-    word_count = len(tokens(resume_text))
-    readability_score = 15 if word_count >= 150 else 8 if word_count >= 80 else 0
-    total = keyword_score + structure_score + contact_score + readability_score
+    experience_section = re.search(r"(?:professional\s+experience|work\s+experience|employment\s+history|work\s+history|experience)(.*?)(?:education|technical\s+skills|core\s+skills|skills|projects|certifications|summary|$)", resume_lower, re.S)
+    experience_text = experience_section.group(1) if experience_section else ""
+    experience_match_count = sum(1 for term in matched if term_found(term, experience_text))
+    action_pattern = re.compile(r"\b(?:built|created|designed|developed|delivered|improved|reduced|increased|led|launched|implemented|automated|analyzed|analysed|managed|owned|shipped|deployed|integrated|maintained|migrated|optimized|optimised|saved|grew|achieved|supported|tested|reported|forecasted|coordinated|conducted|established|generated|streamlined|resolved|processed)\b", re.I)
+    evidence_lines = [line for line in experience_text.splitlines() if action_pattern.search(line) or re.search(r"\b\d+(?:\.\d+)?\s*(?:%|percent|users|customers|employees|projects|months|years|hours|days|weeks|million|thousand|k|m)\b", line, re.I)]
+    evidence_text = " ".join(evidence_lines)
+    evidence_match_count = sum(1 for term in matched if term_found(term, evidence_text))
+    experience_score = round(75 * evidence_match_count / max(len(terms), 1))
+    role_term_score = round(15 * len(matched) / max(len(terms), 1))
+    structure_score = round(10 * min(len(section_hits), 4) / 4)
+    total = min(100, experience_score + role_term_score + structure_score)
     return {
         "score": total,
-        "summary": f"{len(matched)} of {len(terms)} role terms appear in the extracted resume text. The score uses text coverage, section headings, contact details, and extracted text length.",
+        "summary": f"{evidence_match_count} of {len(terms)} role-specific terms have evidence in an experience statement; {len(matched)} appear somewhere in the resume. The score also checks resume structure, contact details, dates, and text length.",
         "breakdown": [
-            {"name": "Role term coverage", "score": keyword_score, "max": 60},
-            {"name": "Resume sections", "score": structure_score, "max": 15},
-            {"name": "Contact details", "score": contact_score, "max": 10},
-            {"name": "Readable text", "score": readability_score, "max": 15},
+            {"name": "Role terms in evidence statements", "score": experience_score, "max": 75},
+            {"name": "Role terms across resume", "score": role_term_score, "max": 15},
+            {"name": "Resume section structure", "score": structure_score, "max": 10},
         ],
         "matchedTerms": matched[:12],
         "missingTerms": missing[:8],
+        "evidenceTerms": [term for term in matched if term_found(term, evidence_text)][:12],
+        "documentChecks": {"wordCount": word_count, "sectionsDetected": section_hits, "contactDetailsDetected": has_email or has_phone, "dateEvidenceDetected": bool(resume_years)},
     }

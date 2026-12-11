@@ -1,4 +1,5 @@
 import { auth } from "../../../../auth.js";
+import { pythonServiceUrl } from "../../../../lib/pythonService.js";
 
 export const maxDuration = 45;
 
@@ -24,14 +25,12 @@ export async function POST(request) {
   body.set("jobDescription", jobDescription.trim());
 
   try {
-    const configuredUrl = process.env.PYTHON_SERVICE_URL || "http://127.0.0.1:8000/assistant";
-    const baseUrl = configuredUrl.replace(/\/assistant\/?$/, "");
-    const upstream = await fetch(`${baseUrl}/score-resume`, { method: "POST", body, signal: AbortSignal.timeout(40000), cache: "no-store" });
+    const upstream = await fetch(pythonServiceUrl("/score-resume"), { method: "POST", body, signal: AbortSignal.timeout(40000), cache: "no-store" });
     const data = await upstream.json();
     if (upstream.status === 404) return Response.json({ error: "The Python service is running an older version without PDF scoring. Restart `npm run dev` to load the latest routes." }, { status: 503 });
     if (!upstream.ok) return Response.json({ error: data.detail || "Resume scoring failed." }, { status: upstream.status });
     return Response.json(data);
-  } catch {
-    return Response.json({ error: "Resume scoring is unavailable. Start the Python service and try again." }, { status: 503 });
+  } catch (error) {
+    return Response.json({ error: error.message || "Resume scoring is unavailable. Start the Python service and try again." }, { status: 503 });
   }
 }

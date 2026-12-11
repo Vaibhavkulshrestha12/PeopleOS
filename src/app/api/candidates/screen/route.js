@@ -1,4 +1,5 @@
 import { auth } from "../../../../auth.js";
+import { pythonServiceUrl } from "../../../../lib/pythonService.js";
 
 export const maxDuration = 45;
 
@@ -10,9 +11,7 @@ export async function POST(request) {
     return Response.json({ error: "Candidate role and skills are required." }, { status: 400 });
   }
   try {
-    const configuredUrl = process.env.PYTHON_SERVICE_URL || "http://127.0.0.1:8000/assistant";
-    const baseUrl = configuredUrl.replace(/\/assistant\/?$/, "");
-    const upstream = await fetch(`${baseUrl}/screen-candidate`, {
+    const upstream = await fetch(pythonServiceUrl("/screen-candidate"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(candidate),
@@ -22,7 +21,7 @@ export async function POST(request) {
     const data = await upstream.json();
     if (!upstream.ok) return Response.json({ error: data.detail || "AI fit review could not be completed." }, { status: upstream.status });
     return Response.json(data);
-  } catch {
-    return Response.json({ error: "PeopleOS AI is unavailable. Start the Python service and check OPENAI_API_KEY." }, { status: 503 });
+  } catch (error) {
+    return Response.json({ error: error.message || "PeopleOS AI is unavailable. Start the Python service and check OPENAI_API_KEY." }, { status: 503 });
   }
 }

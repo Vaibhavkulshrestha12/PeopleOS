@@ -1,4 +1,5 @@
 import { auth } from "../../../auth.js";
+import { pythonServiceUrl } from "../../../lib/pythonService.js";
 
 export const maxDuration = 60;
 
@@ -10,7 +11,7 @@ export async function POST(request) {
     return Response.json({ error: "Enter a question under 1,200 characters." }, { status: 400 });
   }
   try {
-    const upstream = await fetch(process.env.PYTHON_SERVICE_URL || "http://127.0.0.1:8000/assistant", {
+    const upstream = await fetch(pythonServiceUrl("/assistant"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ question: input.question.trim() }),
@@ -20,7 +21,7 @@ export async function POST(request) {
     const data = await upstream.json();
     if (!upstream.ok) return Response.json({ error: data.detail || data.error || "The HR assistant could not answer." }, { status: upstream.status });
     return Response.json(data);
-  } catch {
-    return Response.json({ error: "PeopleOS AI is unavailable. Start the Python service and check your API key." }, { status: 503 });
+  } catch (error) {
+    return Response.json({ error: error.message || "PeopleOS AI is unavailable. Start the Python service and check your API key." }, { status: 503 });
   }
 }

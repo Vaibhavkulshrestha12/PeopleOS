@@ -1,8 +1,4 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { join } from "node:path";
-
-const DATA_DIR = join(process.cwd(), "data");
-const DATA_FILE = join(DATA_DIR, "candidates.json");
+import { readWorkspaceStore, updateWorkspaceStore } from "./workspaceStore.js";
 
 const SEED_CANDIDATES = [
   { id: "C-1042", name: "Aarav Mehta", role: "Senior Product Designer", email: "aarav.mehta@example.com", stage: "Interview", score: 92, skills: ["Product design", "Figma", "Research"], applied: "Today", initials: "AM", color: "coral", source: "Referral", experience: "7 years", location: "Bengaluru" },
@@ -18,34 +14,14 @@ const SEED_CANDIDATES = [
 export const validRoles = ["Senior Product Designer", "People Operations Lead", "Data Analyst"];
 export const validStages = ["Review", "Screening", "Interview", "Offer", "Hired"];
 
-let writeQueue = Promise.resolve();
-
-async function ensureStore() {
-  await mkdir(DATA_DIR, { recursive: true });
-  try {
-    await readFile(DATA_FILE, "utf8");
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-    await writeFile(DATA_FILE, JSON.stringify(SEED_CANDIDATES, null, 2), "utf8");
-  }
-}
-
 export async function readCandidates() {
-  await ensureStore();
-  return JSON.parse(await readFile(DATA_FILE, "utf8"));
+  return readWorkspaceStore("candidates.json", SEED_CANDIDATES);
 }
 
 export async function updateCandidates(update) {
-  const save = async () => {
-    await ensureStore();
-    const current = JSON.parse(await readFile(DATA_FILE, "utf8"));
+  return updateWorkspaceStore("candidates.json", SEED_CANDIDATES, async (current) => {
     const { items, result } = await update(current);
-    const temporaryFile = `${DATA_FILE}.tmp`;
-    await writeFile(temporaryFile, JSON.stringify(items, null, 2), "utf8");
-    await rename(temporaryFile, DATA_FILE);
+    current.splice(0, current.length, ...items);
     return result;
-  };
-  const operation = writeQueue.then(save, save);
-  writeQueue = operation.then(() => undefined, () => undefined);
-  return operation;
+  });
 }

@@ -12,6 +12,7 @@ import WorkspacePage from "./WorkspacePage.jsx";
 import ResumeScorerDialog from "./ResumeScorerDialog.jsx";
 import LearningWorkspace from "./LearningWorkspace.jsx";
 import PeopleExperienceWorkspaces from "./PeopleExperienceWorkspaces.jsx";
+import OnboardingWorkspace from "./OnboardingWorkspace.jsx";
 import useCandidates from "../../hooks/useCandidates.js";
 
 export default function Dashboard({ user }) {
@@ -87,7 +88,7 @@ export default function Dashboard({ user }) {
             <MetricGrid />
             <HiringPipeline candidates={candidates} loading={loading} pagination={pagination} page={page} setPage={setPage} query={query} setQuery={setQuery} stage={stage} setStage={setStage} role={role} setRole={setRole} onUpdateStage={handleUpdateStage} onScreenCandidate={handleScreenCandidate} onViewRoles={() => showToast("Open roles: Product Designer, People Operations Lead, Data Analyst.")} />
             <footer className="page-footer">PeopleOS <span>·</span> Built for better work, together.</footer>
-          </> : view === "Learning" ? <LearningWorkspace onAsk={() => setAssistantOpen(true)} /> : ["People", "Experience", "Automations", "Insights"].includes(view) ? <PeopleExperienceWorkspaces view={view} onAsk={() => setAssistantOpen(true)} /> : <WorkspacePage view={view} onAction={(action) => action === "Ask PeopleOS" ? setAssistantOpen(true) : showToast(`${action} is ready in this demo workspace.`)} />}
+          </> : view === "Learning" ? <LearningWorkspace onAsk={() => setAssistantOpen(true)} /> : view === "Onboarding" ? <OnboardingWorkspace /> : ["People", "Experience", "Automations", "Insights"].includes(view) ? <PeopleExperienceWorkspaces view={view} onAsk={() => setAssistantOpen(true)} /> : <WorkspacePage view={view} onAction={(action) => action === "Ask PeopleOS" ? setAssistantOpen(true) : showToast(`${action} is ready in this demo workspace.`)} />}
         </section>
       </main>
       <CandidateDialog open={candidateOpen} onClose={() => setCandidateOpen(false)} onSubmit={handleAdd} />
