@@ -1,0 +1,22 @@
+{
+  "name": "peopleos",
+  "version": "0.2.0",
+  "private": true,
+  "description": "PeopleOS HR lifecycle demo built with Next.js, Auth.js, and FastAPI",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:web": "node scripts/dev.mjs --web-only",
+    "dev:api": "node scripts/dev.mjs --api-only",
+    "postinstall": "node scripts/install-python.mjs",
+    "build": "next build",
+    "start": "next start"
+  },
+  "dependencies": {
+    "next": "^16.0.0",
+    "next-auth": "beta",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "engines": { "node": ">=20.9.0" }
+}

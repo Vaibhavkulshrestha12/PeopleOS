@@ -1,0 +1,11 @@
+.env*
+!.env.example
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+node_modules/
+data/
+agent.md
+agents.md
+.next
